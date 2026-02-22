@@ -1,0 +1,157 @@
+# kube-prometheus-stack Helm values
+# Docs: https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack
+
+# ─────────────────────────────────────────────
+# GRAFANA
+# ─────────────────────────────────────────────
+grafana:
+  enabled: true
+
+  adminPassword: "homelab123"   # ← Change this!
+
+  # Expose Grafana via NodePort so you can access it from your browser
+  service:
+    type: NodePort
+    nodePort: 32000
+
+  # Pre-configure Prometheus datasource automatically
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          url: http://kube-prometheus-stack-prometheus:9090
+          access: proxy
+          isDefault: true
+
+  # Optional: set your timezone
+  grafana.ini:
+    date_formats:
+      default_timezone: America/New_York
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+
+# ─────────────────────────────────────────────
+# PROMETHEUS
+# ─────────────────────────────────────────────
+prometheus:
+  enabled: true
+
+  prometheusSpec:
+    # Retention — keep 15 days of data (adjust for your disk)
+    retention: 15d
+    retentionSize: "8GB"
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+    # Auto-discover ServiceMonitors across all namespaces
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelector: {}
+    serviceMonitorNamespaceSelector: {}
+
+    # ─── BLACKBOX SCRAPE CONFIGS ───────────────
+    # This is where you tell Prometheus to use Blackbox to probe your targets.
+    # Add new targets here as you expand your monitoring.
+    additionalScrapeConfigs:
+      # Probe the sample webpage
+      - job_name: "blackbox-http-webpage"
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+              - http://sample-webpage.web.svc.cluster.local   # in-cluster service URL
+            labels:
+              env: homelab
+              app: sample-webpage
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-prometheus-blackbox-exporter.monitoring.svc.cluster.local:9115
+
+      # ── FUTURE: Home router (uncomment and set your router IP) ──
+      # - job_name: "blackbox-icmp-router"
+      #   metrics_path: /probe
+      #   params:
+      #     module: [icmp]
+      #   static_configs:
+      #     - targets:
+      #         - 192.168.1.1    # ← your router IP
+      #       labels:
+      #         env: homelab
+      #         app: router
+      #   relabel_configs:
+      #     - source_labels: [__address__]
+      #       target_label: __param_target
+      #     - source_labels: [__param_target]
+      #       target_label: instance
+      #     - target_label: __address__
+      #       replacement: blackbox-prometheus-blackbox-exporter.monitoring.svc.cluster.local:9115
+
+      # ── FUTURE: External DNS check ──
+      # - job_name: "blackbox-dns"
+      #   metrics_path: /probe
+      #   params:
+      #     module: [dns_google]
+      #   static_configs:
+      #     - targets:
+      #         - 8.8.8.8
+      #   relabel_configs:
+      #     - source_labels: [__address__]
+      #       target_label: __param_target
+      #     - source_labels: [__param_target]
+      #       target_label: instance
+      #     - target_label: __address__
+      #       replacement: blackbox-prometheus-blackbox-exporter.monitoring.svc.cluster.local:9115
+
+# ─────────────────────────────────────────────
+# ALERTMANAGER (basic — can configure later)
+# ─────────────────────────────────────────────
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+
+# ─────────────────────────────────────────────
+# NODE EXPORTER (monitors your k3s host machine)
+# ─────────────────────────────────────────────
+nodeExporter:
+  enabled: true
+
+# ─────────────────────────────────────────────
+# KUBE-STATE-METRICS (k8s object metrics)
+# ─────────────────────────────────────────────
+kubeStateMetrics:
+  enabled: true
+
+# Disable components that aren't needed for a single-node k3s setup
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false

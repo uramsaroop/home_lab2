@@ -1,0 +1,48 @@
+# prometheus-blackbox-exporter Helm values
+# Docs: https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-blackbox-exporter
+
+config:
+  modules:
+    # HTTP probe — checks 200 OK response
+    http_2xx:
+      prober: http
+      timeout: 10s
+      http:
+        valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+        valid_status_codes: [200]
+        method: GET
+        follow_redirects: true
+        preferred_ip_protocol: ip4
+
+    # ICMP probe — for future router/device monitoring
+    icmp:
+      prober: icmp
+      timeout: 5s
+      icmp:
+        preferred_ip_protocol: ip4
+
+    # DNS probe — for future DNS monitoring
+    dns_google:
+      prober: dns
+      timeout: 5s
+      dns:
+        query_name: "google.com"
+        query_type: "A"
+
+serviceMonitor:
+  enabled: true           # Lets Prometheus auto-discover this exporter
+  selfMonitor:
+    enabled: true
+
+# Expose the Blackbox UI so you can manually test probes
+service:
+  port: 9115
+
+# Small resource footprint for home lab
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi

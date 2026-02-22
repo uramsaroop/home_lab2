@@ -1,0 +1,155 @@
+---
+# Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: web
+
+---
+# ConfigMap — webpage content
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: webpage-content
+  namespace: web
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+      <title>Home Lab</title>
+      <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+          font-family: 'Segoe UI', sans-serif;
+          background: #0f172a;
+          color: #e2e8f0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-height: 100vh;
+          gap: 1.5rem;
+        }
+        .badge {
+          background: #22c55e;
+          color: #052e16;
+          font-size: 0.75rem;
+          font-weight: 700;
+          padding: 0.25rem 0.75rem;
+          border-radius: 9999px;
+          letter-spacing: 0.1em;
+          text-transform: uppercase;
+        }
+        h1 { font-size: 2.5rem; font-weight: 700; color: #f8fafc; }
+        p  { color: #94a3b8; font-size: 1rem; }
+        .card {
+          border: 1px solid #1e293b;
+          background: #1e293b;
+          border-radius: 0.75rem;
+          padding: 1.25rem 2rem;
+          text-align: center;
+          font-size: 0.875rem;
+          color: #64748b;
+        }
+        .card span { color: #38bdf8; font-family: monospace; }
+      </style>
+    </head>
+    <body>
+      <div class="badge">● Online</div>
+      <h1>Home Lab</h1>
+      <p>Monitored by Prometheus &amp; Blackbox Exporter</p>
+      <div class="card">
+        Endpoint: <span>http://sample-webpage.web.svc.cluster.local</span>
+      </div>
+    </body>
+    </html>
+
+---
+# Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sample-webpage
+  namespace: web
+  labels:
+    app: sample-webpage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sample-webpage
+  template:
+    metadata:
+      labels:
+        app: sample-webpage
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:alpine
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: webpage-content
+              mountPath: /usr/share/nginx/html
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5
+      volumes:
+        - name: webpage-content
+          configMap:
+            name: webpage-content
+
+---
+# Service — internal (for Blackbox probing within cluster)
+apiVersion: v1
+kind: Service
+metadata:
+  name: sample-webpage
+  namespace: web
+  labels:
+    app: sample-webpage
+spec:
+  selector:
+    app: sample-webpage
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+
+---
+# Service — external (NodePort so you can view it in browser)
+apiVersion: v1
+kind: Service
+metadata:
+  name: sample-webpage-external
+  namespace: web
+  labels:
+    app: sample-webpage
+spec:
+  type: NodePort
+  selector:
+    app: sample-webpage
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 32080   # Access at http://<NODE-IP>:32080
