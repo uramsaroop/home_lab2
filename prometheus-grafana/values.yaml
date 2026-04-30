@@ -1,0 +1,51 @@
+# kube-prometheus-stack Helm values
+# Docs: https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack
+
+grafana:
+  adminPassword: homelab123
+  service:
+    type: NodePort
+    nodePort: 32000
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 32090
+
+  prometheusSpec:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+    # ── New Relic remote_write (Option 2 hybrid) ──────────────────────────
+    # Forwards all scraped metrics (including Blackbox probe results) to
+    # New Relic's Prometheus-compatible ingest endpoint.
+    # Replace YOUR_LICENSE_KEY with your New Relic ingest license key.
+    # Get one at: https://one.newrelic.com -> API Keys -> Create key (type: INGEST - LICENSE)
+    remoteWrite:
+      - url: https://metric-api.newrelic.com/prometheus/v1/write?prometheus_server=home-lab
+        bearerToken: YOUR_LICENSE_KEY
+
+    # Scrape Blackbox probe targets
+    additionalScrapeConfigs:
+      - job_name: blackbox-http
+        metrics_path: /probe
+        params:
+          module: [http_2xx]
+        static_configs:
+          - targets:
+              - http://sample-webpage.web.svc.cluster.local  # internal nginx
+              # Add more targets here, e.g.:
+              # - https://example.com
+              # - http://192.168.1.1
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: blackbox-prometheus-blackbox-exporter.monitoring.svc.cluster.local:9115
